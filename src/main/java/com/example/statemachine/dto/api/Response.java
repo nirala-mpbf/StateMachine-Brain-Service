@@ -6,8 +6,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 public record Response(
         ResponseMetadata metadata,
 
-        @JsonInclude(JsonInclude.Include.ALWAYS)
-        WorkflowDetails payload,
+        @JsonInclude(JsonInclude.Include.ALWAYS) WorkflowDetails payload,
 
-        ApiError error
-) { }
+        ApiError error) {}

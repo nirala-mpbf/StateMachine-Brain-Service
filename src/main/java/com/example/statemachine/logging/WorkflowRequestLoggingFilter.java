@@ -2,11 +2,15 @@ package com.example.statemachine.logging;
 
 import com.example.statemachine.dto.api.RequestMetadata;
 import com.example.statemachine.dto.api.Response;
+import com.example.statemachine.dto.api.WorkflowDetails;
 import com.example.statemachine.exception.WorkflowExceptionHandler;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.Map;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -15,10 +19,6 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
-import java.io.IOException;
-import java.util.UUID;
-import java.util.Map;
-import com.example.statemachine.dto.api.WorkflowDetails;
 
 /**
  * Correlates HTTP calls without copying or logging OTPs, documents or raw request/response bodies.
@@ -40,8 +40,7 @@ public class WorkflowRequestLoggingFilter extends OncePerRequestFilter {
         MDC.put("requestId", logValue(metadata.requestId()));
         MDC.put("referenceId", logValue(metadata.referenceId()));
         LOG.info(
-                "workflow_command_received correlationId={} requestId={} referenceId={}"
-                    + " operation={} event={}",
+                "workflow_command_received correlationId={} requestId={} referenceId={}" + " operation={} event={}",
                 MDC.get("correlationId"),
                 logValue(metadata.requestId()),
                 logValue(metadata.referenceId()),
@@ -50,8 +49,7 @@ public class WorkflowRequestLoggingFilter extends OncePerRequestFilter {
     }
 
     @Override
-    protected void doFilterInternal(
-            HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         Map<String, String> previousContext = MDC.getCopyOfContextMap();
         String correlationId = UUID.randomUUID().toString();
@@ -73,19 +71,19 @@ public class WorkflowRequestLoggingFilter extends OncePerRequestFilter {
         } finally {
             try {
                 RequestMetadata metadata =
-                        (RequestMetadata)
-                                request.getAttribute(WorkflowExceptionHandler.METADATA_ATTRIBUTE);
+                        (RequestMetadata) request.getAttribute(WorkflowExceptionHandler.METADATA_ATTRIBUTE);
                 Response result = (Response) request.getAttribute(RESPONSE_ATTRIBUTE);
                 WorkflowDetails payload = result == null ? null : result.payload();
-                String errorCode =
-                        result == null || result.error() == null ? null : result.error().code();
+                String errorCode = result == null || result.error() == null
+                        ? null
+                        : result.error().code();
                 Boolean replayed = result == null ? null : result.metadata().idempotencyReplayed();
                 LOG.atLevel(response.getStatus() >= 400 ? Level.WARN : Level.INFO)
                         .log(
                                 "workflow_http_completed correlationId={} requestId={}"
-                                    + " referenceId={} operation={} event={} status={}"
-                                    + " currentState={} eventOutcome={} idempotencyReplayed={}"
-                                    + " errorCode={} durationMs={}",
+                                        + " referenceId={} operation={} event={} status={}"
+                                        + " currentState={} eventOutcome={} idempotencyReplayed={}"
+                                        + " errorCode={} durationMs={}",
                                 correlationId,
                                 logValue(metadata == null ? null : metadata.requestId()),
                                 logValue(metadata == null ? null : metadata.referenceId()),

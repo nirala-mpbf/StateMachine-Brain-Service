@@ -1,7 +1,6 @@
 package com.example.statemachine.statemachine;
 
 import com.example.statemachine.repository.JdbcStateMachinePersist;
-
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.statemachine.config.EnableStateMachineFactory;
@@ -21,8 +20,7 @@ public class WorkflowEngineConfiguration extends StateMachineConfigurerAdapter<S
 
     @Override
     public void configure(StateMachineModelConfigurer<String, String> model) throws Exception {
-        model.withModel()
-                .factory(modelFactory);
+        model.withModel().factory(modelFactory);
     }
 
     @Bean

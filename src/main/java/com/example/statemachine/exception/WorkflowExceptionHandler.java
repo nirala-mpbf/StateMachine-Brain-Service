@@ -6,6 +6,7 @@ import com.example.statemachine.dto.api.Response;
 import com.example.statemachine.dto.api.ResponseMetadata;
 import com.example.statemachine.logging.WorkflowRequestLoggingFilter;
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.Instant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -14,10 +15,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
-import java.time.Instant;
 
 @RestControllerAdvice
 public class WorkflowExceptionHandler {
@@ -42,6 +43,10 @@ public class WorkflowExceptionHandler {
             status = HttpStatus.BAD_REQUEST;
             code = "INVALID_REQUEST";
             message = "Provide a valid JSON request body.";
+        } else if (ex instanceof MethodArgumentNotValidException) {
+            status = HttpStatus.BAD_REQUEST;
+            code = "INVALID_REQUEST";
+            message = "Provide all required fields in the correct format.";
         } else if (ex instanceof HttpMediaTypeNotSupportedException) {
             status = HttpStatus.UNSUPPORTED_MEDIA_TYPE;
             code = "INVALID_REQUEST";
@@ -61,17 +66,16 @@ public class WorkflowExceptionHandler {
             LOG.error("Workflow request failed", ex);
         }
         RequestMetadata m = (RequestMetadata) request.getAttribute(METADATA_ATTRIBUTE);
-        ResponseMetadata metadata =
-                new ResponseMetadata(
-                        m == null ? null : m.operation(),
-                        m == null ? null : m.requestId(),
-                        m == null ? null : m.referenceId(),
-                        m == null ? null : m.event(),
-                        m == null ? null : m.idempotencyKey(),
-                        m == null ? null : m.workflowKey(),
-                        "FAILED",
-                        Instant.now(),
-                        null);
+        ResponseMetadata metadata = new ResponseMetadata(
+                m == null ? null : m.operation(),
+                m == null ? null : m.requestId(),
+                m == null ? null : m.referenceId(),
+                m == null ? null : m.event(),
+                m == null ? null : m.idempotencyKey(),
+                m == null ? null : m.workflowKey(),
+                "FAILED",
+                Instant.now(),
+                null);
         Response body = new Response(metadata, null, new ApiError(code, message));
         request.setAttribute(WorkflowRequestLoggingFilter.RESPONSE_ATTRIBUTE, body);
         return ResponseEntity.status(status).body(body);

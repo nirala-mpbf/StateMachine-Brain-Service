@@ -1,20 +1,20 @@
 package com.example.statemachine.repository;
 
-import com.example.statemachine.dto.workflow.WorkflowDefinition;
 import com.example.statemachine.dto.persistence.DefinitionInfo;
 import com.example.statemachine.dto.workflow.ActionBinding;
 import com.example.statemachine.dto.workflow.DeferredEvent;
 import com.example.statemachine.dto.workflow.State;
 import com.example.statemachine.dto.workflow.Transition;
+import com.example.statemachine.dto.workflow.WorkflowDefinition;
 import com.example.statemachine.exception.WorkflowFailure;
-import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.RowCallbackHandler;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.stereotype.Repository;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.RowCallbackHandler;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Repository;
 
 @Repository
 public class JdbcWorkflowDefinitionRepository {
@@ -44,8 +44,7 @@ public class JdbcWorkflowDefinitionRepository {
             throw new WorkflowFailure(
                     HttpStatus.NOT_FOUND,
                     "WORKFLOW_DEFINITION_NOT_FOUND",
-                    "No active workflow definition exists for " + workflowKey + "."
-            );
+                    "No active workflow definition exists for " + workflowKey + ".");
         }
 
         return definitionIds.getFirst();
@@ -67,8 +66,7 @@ public class JdbcWorkflowDefinitionRepository {
                 definitionInfo.version(),
                 states,
                 transitions,
-                deferredEvents
-        );
+                deferredEvents);
     }
 
     private DefinitionInfo loadDefinitionInfo(String definitionId, Map<String, ?> parameters) {
@@ -79,10 +77,7 @@ public class JdbcWorkflowDefinitionRepository {
                 """;
 
         final List<DefinitionInfo> definitions = jdbcTemplate.query(sql, parameters, (resultSet, rowNum) -> {
-            return new DefinitionInfo(
-                    resultSet.getString("workflow_key"),
-                    resultSet.getInt("version")
-            );
+            return new DefinitionInfo(resultSet.getString("workflow_key"), resultSet.getInt("version"));
         });
 
         if (definitions.isEmpty()) {
@@ -91,7 +86,6 @@ public class JdbcWorkflowDefinitionRepository {
 
         return definitions.getFirst();
     }
-
 
     private Map<String, List<ActionBinding>> loadStateActions(Map<String, ?> parameters) {
 
@@ -105,14 +99,11 @@ public class JdbcWorkflowDefinitionRepository {
         Map<String, List<ActionBinding>> actionsByState = new HashMap<>();
 
         RowCallbackHandler rowHandler = resultSet -> {
-
             String stateCode = resultSet.getString("state_code");
-            ActionBinding actionBinding =
-                    new ActionBinding(
-                        resultSet.getString("action_code"),
-                        resultSet.getString("phase"),
-                        resultSet.getInt("execution_order")
-                    );
+            ActionBinding actionBinding = new ActionBinding(
+                    resultSet.getString("action_code"),
+                    resultSet.getString("phase"),
+                    resultSet.getInt("execution_order"));
 
             List<ActionBinding> stateActions = actionsByState.computeIfAbsent(stateCode, key -> new ArrayList<>());
             stateActions.add(actionBinding);
@@ -136,15 +127,10 @@ public class JdbcWorkflowDefinitionRepository {
             final List<ActionBinding> actions = List.copyOf(actionsByState.getOrDefault(stateCode, List.of()));
 
             return new State(
-                    stateCode,
-                    resultSet.getBoolean("initial_state"),
-                    resultSet.getBoolean("terminal_state"),
-                    actions
-            );
+                    stateCode, resultSet.getBoolean("initial_state"), resultSet.getBoolean("terminal_state"), actions);
         });
         return stateList;
     }
-
 
     private Map<String, List<String>> loadTransitionActions(Map<String, ?> parameters) {
 
@@ -171,7 +157,6 @@ public class JdbcWorkflowDefinitionRepository {
         return actionsByTransition;
     }
 
-
     private List<Transition> loadTransitions(Map<String, ?> parameters, Map<String, List<String>> actionsByTransition) {
         final String sql = """
                 SELECT transition_id, source_state, event_code, target_state, transition_kind, guard_code
@@ -191,8 +176,7 @@ public class JdbcWorkflowDefinitionRepository {
                     resultSet.getString("target_state"),
                     resultSet.getString("transition_kind"),
                     resultSet.getString("guard_code"),
-                    transitionActions
-            );
+                    transitionActions);
         });
 
         return transitionList;
@@ -207,12 +191,7 @@ public class JdbcWorkflowDefinitionRepository {
                 """;
 
         return jdbcTemplate.query(sql, parameters, (resultSet, rowNum) -> {
-            return new DeferredEvent(
-                    resultSet.getString("state_code"),
-                    resultSet.getString("event_code")
-            );
+            return new DeferredEvent(resultSet.getString("state_code"), resultSet.getString("event_code"));
         });
     }
-
-
 }

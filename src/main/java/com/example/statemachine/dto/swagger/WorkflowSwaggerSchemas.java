@@ -10,8 +10,7 @@ public final class WorkflowSwaggerSchemas {
     private WorkflowSwaggerSchemas() {}
 
     // Java text blocks are compile-time constants and can be used in annotations.
-    public static final String OPERATION_DESCRIPTION =
-            """
+    public static final String OPERATION_DESCRIPTION = """
             Persisted workflow brain: create a workflow instance, inspect its current state,
             or record a business event ALREADY completed by the consuming service.
             The tool does NOT verify OTPs, collect or update profiles, upload documents,
@@ -81,5 +80,4 @@ public final class WorkflowSwaggerSchemas {
             IDEMPOTENCY_CONFLICT, 500 INTERNAL_ERROR. Unsupported methods and content
             types return 405 and 415, respectively.
             """;
-
 }

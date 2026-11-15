@@ -1,9 +1,13 @@
 package com.example.statemachine.statemachine;
 
 import com.example.statemachine.dto.workflow.ActionBinding;
+import com.example.statemachine.dto.workflow.DeferredEvent;
 import com.example.statemachine.dto.workflow.State;
+import com.example.statemachine.dto.workflow.Transition;
 import com.example.statemachine.dto.workflow.WorkflowDefinition;
 import com.example.statemachine.repository.JdbcWorkflowDefinitionRepository;
+import java.util.*;
+import java.util.function.Function;
 import org.springframework.statemachine.StateContext;
 import org.springframework.statemachine.config.model.DefaultStateMachineModel;
 import org.springframework.statemachine.config.model.StateData;
@@ -14,13 +18,8 @@ import org.springframework.statemachine.config.model.TransitionData;
 import org.springframework.statemachine.config.model.TransitionsData;
 import org.springframework.statemachine.transition.TransitionKind;
 import org.springframework.stereotype.Component;
-import reactor.core.publisher.Mono;
 import reactor.core.publisher.Flux;
-import java.util.function.Function;
-import com.example.statemachine.dto.workflow.Transition;
-import com.example.statemachine.dto.workflow.DeferredEvent;
-
-import java.util.*;
+import reactor.core.publisher.Mono;
 
 @Component
 public class JdbcWorkflowModelFactory implements StateMachineModelFactory<String, String> {
@@ -28,8 +27,8 @@ public class JdbcWorkflowModelFactory implements StateMachineModelFactory<String
     private final JdbcWorkflowDefinitionRepository definitionRepository;
     private final WorkflowBehaviorRegistry behaviorRegistry;
 
-    public JdbcWorkflowModelFactory(JdbcWorkflowDefinitionRepository definitionRepository,
-                                    WorkflowBehaviorRegistry behaviorRegistry) {
+    public JdbcWorkflowModelFactory(
+            JdbcWorkflowDefinitionRepository definitionRepository, WorkflowBehaviorRegistry behaviorRegistry) {
         this.definitionRepository = definitionRepository;
         this.behaviorRegistry = behaviorRegistry;
     }
@@ -45,53 +44,40 @@ public class JdbcWorkflowModelFactory implements StateMachineModelFactory<String
         WorkflowDefinition workflowDefinition = definitionRepository.loadWorkflowDefinition(definitionId);
         validateWorkflowStructure(workflowDefinition);
 
-        List<StateData<String, String>> states =
-                workflowDefinition.states().stream()
-                .map( stateDefinition -> {
+        List<StateData<String, String>> states = workflowDefinition.states().stream()
+                .map(stateDefinition -> {
+                    StateData<String, String> state =
+                            new StateData<String, String>(stateDefinition.code(), stateDefinition.initial());
 
-                            StateData<String, String> state =
-                                new StateData<String, String>(stateDefinition.code(), stateDefinition.initial());
-
-                            state.setEnd(stateDefinition.terminal());
-                            state.setEntryActions(resolveStateActions(stateDefinition, "ENTRY"));
-                            state.setExitActions(resolveStateActions(stateDefinition, "EXIT"));
-                            state.setStateActions(resolveStateActions(stateDefinition, "STATE"));
-                            state.setDeferred(
-                                    workflowDefinition.deferredEvents().stream()
-                                            .filter(d -> d.state().equals(stateDefinition.code()))
-                                            .map(deferredEvent -> deferredEvent.event())
-                                            .toList()
-                            );
-                            return state;
-                        }
-                )
+                    state.setEnd(stateDefinition.terminal());
+                    state.setEntryActions(resolveStateActions(stateDefinition, "ENTRY"));
+                    state.setExitActions(resolveStateActions(stateDefinition, "EXIT"));
+                    state.setStateActions(resolveStateActions(stateDefinition, "STATE"));
+                    state.setDeferred(workflowDefinition.deferredEvents().stream()
+                            .filter(d -> d.state().equals(stateDefinition.code()))
+                            .map(deferredEvent -> deferredEvent.event())
+                            .toList());
+                    return state;
+                })
                 .toList();
 
-        List<TransitionData<String, String>> transitions =
-                workflowDefinition.transitions().stream()
-                .map( transition -> new TransitionData<String, String>(
+        List<TransitionData<String, String>> transitions = workflowDefinition.transitions().stream()
+                .map(transition -> new TransitionData<String, String>(
                         transition.source(),
                         transition.target(),
                         transition.event(),
                         resolveTransitionActions(transition.actions()),
                         transition.guard() == null ? null : resolveGuardWithErrorHandling(transition.guard()),
-                        TransitionKind.valueOf(transition.kind())
-                    )
-                )
+                        TransitionKind.valueOf(transition.kind())))
                 .toList();
 
-        return new DefaultStateMachineModel<>(
-                null,
-                new StatesData<>(states),
-                new TransitionsData<>(transitions)
-        );
+        return new DefaultStateMachineModel<>(null, new StatesData<>(states), new TransitionsData<>(transitions));
     }
 
     private Collection<Function<StateContext<String, String>, Mono<Void>>> resolveStateActions(
             State state, String phase) {
 
-        List<Function<StateContext<String, String>, Mono<Void>>> orderedAction =
-                state.actions().stream()
+        List<Function<StateContext<String, String>, Mono<Void>>> orderedAction = state.actions().stream()
                 .filter(action -> action.phase().equals(phase))
                 .sorted(Comparator.comparingInt(ActionBinding::order))
                 .map(action -> resolveActionWithErrorHandling(action.code()))
@@ -99,48 +85,37 @@ public class JdbcWorkflowModelFactory implements StateMachineModelFactory<String
 
         return orderedAction.isEmpty()
                 ? List.of()
-                : List.of( context ->
-                            Flux.fromIterable(orderedAction)
-                            .concatMap(action -> action.apply(context))
-                            .then()
-                );
+                : List.of(context -> Flux.fromIterable(orderedAction)
+                        .concatMap(action -> action.apply(context))
+                        .then());
     }
 
     private Collection<Function<StateContext<String, String>, Mono<Void>>> resolveTransitionActions(
             List<String> codes) {
 
         List<Function<StateContext<String, String>, Mono<Void>>> ordered =
-                codes.stream()
-                .map(code -> resolveActionWithErrorHandling(code))
-                .toList();
+                codes.stream().map(code -> resolveActionWithErrorHandling(code)).toList();
 
         return ordered.isEmpty()
                 ? List.of()
-                : List.of( context ->
-                        Flux.fromIterable(ordered)
+                : List.of(context -> Flux.fromIterable(ordered)
                         .concatMap(action -> action.apply(context))
-                        .then()
-                );
+                        .then());
     }
 
     private Function<StateContext<String, String>, Mono<Void>> resolveActionWithErrorHandling(String code) {
 
         Function<StateContext<String, String>, Mono<Void>> action = behaviorRegistry.resolveAction(code);
         return context -> Mono.defer(() -> action.apply(context))
-                .doOnError(
-                        error ->
-                        context.getStateMachine()
-                        .setStateMachineError(new IllegalStateException("Workflow action failed: " + code, error))
-                );
+                .doOnError(error -> context.getStateMachine()
+                        .setStateMachineError(new IllegalStateException("Workflow action failed: " + code, error)));
     }
 
     private Function<StateContext<String, String>, Mono<Boolean>> resolveGuardWithErrorHandling(String code) {
         Function<StateContext<String, String>, Mono<Boolean>> guard = behaviorRegistry.resolveGuard(code);
         return context -> Mono.defer(() -> guard.apply(context))
-                .doOnError( error ->
-                        context.getStateMachine()
-                        .setStateMachineError(new IllegalStateException("Workflow guard failed: " + code, error))
-                );
+                .doOnError(error -> context.getStateMachine()
+                        .setStateMachineError(new IllegalStateException("Workflow guard failed: " + code, error)));
     }
 
     private void validateWorkflowStructure(WorkflowDefinition workflowDefinition) {
@@ -162,21 +137,18 @@ public class JdbcWorkflowModelFactory implements StateMachineModelFactory<String
 
         Set<String> reachable = new HashSet<String>();
 
-        //add initial state
-        reachable.add(
-                workflowDefinition.states()
-                .stream()
+        // add initial state
+        reachable.add(workflowDefinition.states().stream()
                 .filter(State::initial)
                 .findFirst()
                 .orElseThrow()
-                .code()
-        );
+                .code());
 
         boolean changed;
         do {
             changed = false;
             for (Transition t : workflowDefinition.transitions()) {
-                if (reachable.contains(t.source())){
+                if (reachable.contains(t.source())) {
                     changed |= reachable.add(t.target());
                 }
             }

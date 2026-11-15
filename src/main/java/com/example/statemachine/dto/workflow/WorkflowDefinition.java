@@ -8,15 +8,13 @@ public record WorkflowDefinition(
         int version,
         List<State> states,
         List<Transition> transitions,
-        List<DeferredEvent> deferredEvents
-) {
+        List<DeferredEvent> deferredEvents) {
 
     public State getState(String stateCode) {
         return states.stream()
                 .filter(s -> s.code().equals(stateCode))
                 .findFirst()
                 .orElseThrow(
-                        () ->  new IllegalStateException("State is missing from the workflow definition: " + stateCode)
-                );
+                        () -> new IllegalStateException("State is missing from the workflow definition: " + stateCode));
     }
 }

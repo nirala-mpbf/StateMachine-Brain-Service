@@ -1,15 +1,12 @@
 package com.example.statemachine.validation;
 
+import com.example.statemachine.dto.api.RequestMetadata;
 import com.example.statemachine.dto.workflow.Command;
 import com.example.statemachine.enums.WorkflowOperation;
-import com.example.statemachine.dto.api.RequestMetadata;
 import com.example.statemachine.exception.WorkflowFailure;
-
-import org.springframework.stereotype.Component;
-
-import tools.jackson.databind.JsonNode;
-
 import java.util.Set;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 
 @Component
 public class WorkflowRequestValidator {
@@ -21,7 +18,10 @@ public class WorkflowRequestValidator {
         JsonNode metadata = body.get("metadata");
         object(metadata, "metadata");
 
-        validateAllowedFields(metadata, Set.of("operation", "requestId", "referenceId", "event", "idempotencyKey", "workflowKey"), "metadata");
+        validateAllowedFields(
+                metadata,
+                Set.of("operation", "requestId", "referenceId", "event", "idempotencyKey", "workflowKey"),
+                "metadata");
 
         String name = validateAndGet(metadata, "operation", 32);
         validateAndGet(metadata, "requestId", 128);
@@ -34,14 +34,11 @@ public class WorkflowRequestValidator {
             throw WorkflowFailure.invalid("operation must be CREATE, GET_STATE or SUBMIT_EVENT.");
         }
 
-        if (operation == WorkflowOperation.SUBMIT_EVENT)
-            validateAndGet(metadata, "event", 100);
-        else
-            rejectField(metadata, "event");
+        if (operation == WorkflowOperation.SUBMIT_EVENT) validateAndGet(metadata, "event", 100);
+        else rejectField(metadata, "event");
 
         if (operation == WorkflowOperation.CREATE) {
-            if (metadata.has("workflowKey"))
-                validateAndGet(metadata, "workflowKey", 100);
+            if (metadata.has("workflowKey")) validateAndGet(metadata, "workflowKey", 100);
         } else {
             rejectField(metadata, "workflowKey");
         }
@@ -57,7 +54,17 @@ public class WorkflowRequestValidator {
 
         RequestMetadata recovered = extractMetadataForErrorResponse(body);
 
-        return new Command(new RequestMetadata(recovered.operation(), recovered.requestId(), recovered.referenceId(), recovered.event(), recovered.idempotencyKey(), operation == WorkflowOperation.CREATE ? (recovered.workflowKey() == null ? "onboarding" : recovered.workflowKey()) : null), operation);
+        return new Command(
+                new RequestMetadata(
+                        recovered.operation(),
+                        recovered.requestId(),
+                        recovered.referenceId(),
+                        recovered.event(),
+                        recovered.idempotencyKey(),
+                        operation == WorkflowOperation.CREATE
+                                ? (recovered.workflowKey() == null ? "onboarding" : recovered.workflowKey())
+                                : null),
+                operation);
     }
 
     public RequestMetadata extractMetadataForErrorResponse(JsonNode body) {
@@ -65,7 +72,13 @@ public class WorkflowRequestValidator {
         JsonNode m = (body == null) ? null : body.get("metadata");
 
         if (m == null || !m.isObject()) return null;
-        return new RequestMetadata(text(m, "operation", 32), text(m, "requestId", 128), text(m, "referenceId", 100), text(m, "event", 100), text(m, "idempotencyKey", 128), text(m, "workflowKey", 100));
+        return new RequestMetadata(
+                text(m, "operation", 32),
+                text(m, "requestId", 128),
+                text(m, "referenceId", 100),
+                text(m, "event", 100),
+                text(m, "idempotencyKey", 128),
+                text(m, "workflowKey", 100));
     }
 
     private String text(JsonNode m, String name, int limit) {
@@ -78,7 +91,8 @@ public class WorkflowRequestValidator {
         String value = text(m, name, limit);
 
         if (value == null || value.isBlank())
-            throw WorkflowFailure.invalid("metadata." + name + " must be a nonblank string of at most " + limit + " characters.");
+            throw WorkflowFailure.invalid(
+                    "metadata." + name + " must be a nonblank string of at most " + limit + " characters.");
         return value;
     }
 

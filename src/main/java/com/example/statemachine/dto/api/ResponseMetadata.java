@@ -13,5 +13,4 @@ public record ResponseMetadata(
         String workflowKey,
         String status,
         Instant processedAt,
-        Boolean idempotencyReplayed
-) { }
+        Boolean idempotencyReplayed) {}

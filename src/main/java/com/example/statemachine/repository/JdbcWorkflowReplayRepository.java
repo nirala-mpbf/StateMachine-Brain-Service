@@ -1,13 +1,12 @@
 package com.example.statemachine.repository;
 
 import com.example.statemachine.dto.persistence.Replay;
+import java.util.Map;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
-import java.util.Map;
 
 @Repository
 public class JdbcWorkflowReplayRepository {
-
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -44,13 +43,11 @@ public class JdbcWorkflowReplayRepository {
                 """;
         Map<String, Object> params = Map.of("key", key);
 
-        return jdbc.queryForObject(sql, params, (rs, row) ->
-                new Replay(
-                        rs.getString("request_fingerprint"),
-                        rs.getString("response_json"),
-                        (Integer) rs.getObject("http_status")
-                )
-            );
+        return jdbc.queryForObject(
+                sql,
+                params,
+                (rs, row) -> new Replay(rs.getString("request_fingerprint"), rs.getString("response_json"), (Integer)
+                        rs.getObject("http_status")));
     }
 
     public void updateReplay(String key, String response, int status) {

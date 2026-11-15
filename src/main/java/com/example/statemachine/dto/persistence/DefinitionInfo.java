@@ -1,6 +1,3 @@
 package com.example.statemachine.dto.persistence;
 
-public record DefinitionInfo(
-        String workflowKey,
-        int version
-) {}
+public record DefinitionInfo(String workflowKey, int version) {}

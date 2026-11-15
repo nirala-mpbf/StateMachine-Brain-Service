@@ -1,31 +1,31 @@
 package com.example.statemachine.service;
 
-import com.example.statemachine.dto.persistence.Instance;
 import com.example.statemachine.dto.api.AvailableTransition;
-import com.example.statemachine.enums.EventOutcome;
 import com.example.statemachine.dto.api.RequestMetadata;
 import com.example.statemachine.dto.api.WorkflowDetails;
-import com.example.statemachine.repository.JdbcWorkflowDefinitionRepository;
+import com.example.statemachine.dto.persistence.Instance;
+import com.example.statemachine.dto.workflow.EventProcessingResult;
 import com.example.statemachine.dto.workflow.WorkflowDefinition;
+import com.example.statemachine.enums.EventOutcome;
 import com.example.statemachine.exception.WorkflowFailure;
 import com.example.statemachine.repository.JdbcStateMachinePersist;
+import com.example.statemachine.repository.JdbcWorkflowDefinitionRepository;
 import com.example.statemachine.repository.JdbcWorkflowHistoryRepository;
 import com.example.statemachine.repository.JdbcWorkflowInstanceRepository;
 import com.example.statemachine.statemachine.WorkflowEventProcessor;
 import com.example.statemachine.util.WorkflowContextKeys;
-import org.springframework.statemachine.StateMachine;
-import org.springframework.statemachine.config.StateMachineFactory;
-import org.springframework.statemachine.persist.StateMachinePersister;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.statemachine.StateMachine;
 import org.springframework.statemachine.StateMachineContext;
-import com.example.statemachine.dto.workflow.EventProcessingResult;
+import org.springframework.statemachine.config.StateMachineFactory;
+import org.springframework.statemachine.persist.StateMachinePersister;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class WorkflowExecutionService {
@@ -55,7 +55,6 @@ public class WorkflowExecutionService {
         this.eventProcessor = eventProcessor;
     }
 
-
     @Transactional(rollbackFor = Exception.class)
     public WorkflowDetails createWorkflow(String referenceId, String workflowKey) throws Exception {
 
@@ -68,7 +67,8 @@ public class WorkflowExecutionService {
             machine.startReactively().block();
             eventProcessor.checkMachineError(machine);
 
-            workflowInstanceRepository.create(referenceId, definitionId, machine.getState().getId());
+            workflowInstanceRepository.create(
+                    referenceId, definitionId, machine.getState().getId());
             stateMachinePersister.persist(machine, referenceId);
             return buildWorkflowDetails(
                     referenceId,
@@ -110,14 +110,16 @@ public class WorkflowExecutionService {
 
             String event = metadata.event();
 
-            if (definition.transitions().stream().noneMatch(transition -> transition.event().equals(event))) {
+            if (definition.transitions().stream()
+                    .noneMatch(transition -> transition.event().equals(event))) {
                 throw WorkflowFailure.invalid("Unknown event for this workflow definition: " + event);
             }
 
             EventOutcome outcome;
             if (isDeferred(definition, machine.getState().getId(), event)) {
                 // Keep this event pending until the workflow can handle it.
-                LinkedHashSet<String> pending = new LinkedHashSet<>( pendingEvents(machine.getExtendedState().getVariables()));
+                LinkedHashSet<String> pending = new LinkedHashSet<>(
+                        pendingEvents(machine.getExtendedState().getVariables()));
                 pending.add(event);
 
                 storePendingEvents(machine, pending);
@@ -150,37 +152,36 @@ public class WorkflowExecutionService {
     }
 
     private void processAndRecordEvent(
-            StateMachine<String, String> machine,
-            String event,
-            String definitionId,
-            RequestMetadata metadata) {
+            StateMachine<String, String> machine, String event, String definitionId, RequestMetadata metadata) {
 
         EventProcessingResult result = eventProcessor.processEvent(machine, event);
 
         switch (result.outcome()) {
-            case EVENT_NOT_ALLOWED -> throw WorkflowFailure.conflict(
-                                    "EVENT_NOT_ALLOWED",
-                                    event + " is not allowed while the workflow is " + result.currentState() + "."
-                                    );
+            case EVENT_NOT_ALLOWED ->
+                throw WorkflowFailure.conflict(
+                        "EVENT_NOT_ALLOWED",
+                        event + " is not allowed while the workflow is " + result.currentState() + ".");
 
-            case GUARD_REJECTED -> throw WorkflowFailure.conflict(
-                            "GUARD_REJECTED",
-                            "A workflow guard rejected " + event + ".");
+            case GUARD_REJECTED ->
+                throw WorkflowFailure.conflict("GUARD_REJECTED", "A workflow guard rejected " + event + ".");
 
-            case APPLIED -> history.recordTransition(
-                            metadata.referenceId(),
-                            definitionId,
-                            result.previousState(),
-                            result.event(),
-                            result.currentState(),
-                            metadata.requestId(),
-                            metadata.idempotencyKey());
+            case APPLIED ->
+                history.recordTransition(
+                        metadata.referenceId(),
+                        definitionId,
+                        result.previousState(),
+                        result.event(),
+                        result.currentState(),
+                        metadata.requestId(),
+                        metadata.idempotencyKey());
         }
     }
 
-    private void processDeferredEvents(StateMachine<String, String> machine, WorkflowDefinition definition, RequestMetadata metadata) {
+    private void processDeferredEvents(
+            StateMachine<String, String> machine, WorkflowDefinition definition, RequestMetadata metadata) {
 
-        LinkedHashSet<String> waiting = new LinkedHashSet<>(pendingEvents(machine.getExtendedState().getVariables()));
+        LinkedHashSet<String> waiting =
+                new LinkedHashSet<>(pendingEvents(machine.getExtendedState().getVariables()));
         boolean progressed;
 
         do {
@@ -191,12 +192,9 @@ public class WorkflowExecutionService {
                     waiting.clear();
                     break;
                 }
-                boolean configured =
-                        definition.transitions().stream()
-                                .anyMatch(
-                                        transition ->
-                                                transition.source().equals(currentState)
-                                                        && transition.event().equals(event));
+                boolean configured = definition.transitions().stream()
+                        .anyMatch(transition -> transition.source().equals(currentState)
+                                && transition.event().equals(event));
                 if (!isDeferred(definition, currentState, event) && configured) {
                     processAndRecordEvent(machine, event, definition.id(), metadata);
                     waiting.remove(event);
@@ -210,9 +208,8 @@ public class WorkflowExecutionService {
 
     private boolean isDeferred(WorkflowDefinition definition, String state, String event) {
         return definition.deferredEvents().stream()
-                .anyMatch(
-                        deferred ->
-                                deferred.state().equals(state) && deferred.event().equals(event));
+                .anyMatch(deferred ->
+                        deferred.state().equals(state) && deferred.event().equals(event));
     }
 
     private List<String> pendingEvents(Map<Object, Object> variables) {
@@ -225,8 +222,7 @@ public class WorkflowExecutionService {
     private void storePendingEvents(StateMachine<String, String> machine, Collection<String> events) {
         if (events.isEmpty()) {
             machine.getExtendedState().getVariables().remove(WorkflowContextKeys.PENDING_EVENTS);
-        }
-        else{
+        } else {
             machine.getExtendedState().getVariables().put(WorkflowContextKeys.PENDING_EVENTS, new ArrayList<>(events));
         }
     }
@@ -238,14 +234,10 @@ public class WorkflowExecutionService {
             EventOutcome outcome,
             List<String> pendingEvents) {
 
-        List<AvailableTransition> available =
-                        definition.transitions()
-                        .stream()
-                        .filter(transition -> transition.source().equals(state))
-                        .map( transition ->
-                                new AvailableTransition(transition.event(), transition.target())
-                        )
-                        .toList();
+        List<AvailableTransition> available = definition.transitions().stream()
+                .filter(transition -> transition.source().equals(state))
+                .map(transition -> new AvailableTransition(transition.event(), transition.target()))
+                .toList();
 
         AvailableTransition next = available.size() == 1 ? available.getFirst() : null;
 
@@ -259,7 +251,6 @@ public class WorkflowExecutionService {
                 definition.getState(state).terminal(),
                 available,
                 outcome,
-                pendingEvents
-        );
+                pendingEvents);
     }
 }

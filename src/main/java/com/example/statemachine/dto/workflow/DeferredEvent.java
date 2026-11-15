@@ -1,6 +1,3 @@
 package com.example.statemachine.dto.workflow;
 
-public record DeferredEvent(
-        String state,
-        String event
-) {}
+public record DeferredEvent(String state, String event) {}
